@@ -28,6 +28,7 @@
 
 #include <highs/interfaces/highs_c_api.h>
 #include "crpdefns.h"
+#include "crp_output.h"
 
 /* The HiGHS C API has no public infinity constant; 1e20 is the value
    HiGHS itself treats as "infinite" (same convention as csp/Jjsolver.c). */

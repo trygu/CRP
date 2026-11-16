@@ -15,9 +15,11 @@
 #include <string.h>
 #include <time.h>
 #include <math.h>
+#include <stdarg.h>
 //#include <direct.h>
 #include "WrapCRP.h"
 #include "crpglob.h"
+#include "crp_output.h"
 
 char *fsolution;
 char *fstatistic;
@@ -31,6 +33,25 @@ double MIN_VIOLA = 1.0E-6;   /* minimum violation for valid cuts         */
 double MAX_SLACK = 1.0E-6;   /* maximum slack for cuts in the LP         */
 void (*CRPmessage)(double,double,int,int) = NULL;
 int  (*CRPextratime)(void) = NULL;
+static FILE *CRP_output_file = NULL;
+
+int CRPprintf(const char *format, ...)
+{
+    va_list args;
+    int result;
+    va_start(args, format);
+    result = vfprintf(CRP_output_file ? CRP_output_file : stdout, format, args);
+    va_end(args);
+    return result;
+}
+
+static void CRPclose_log(void)
+{
+    if (CRP_output_file) {
+        fclose(CRP_output_file);
+        CRP_output_file = NULL;
+    }
+}
 
 void CRPsetfunctions( void (*f)(double,double,int,int) , int (*g)(void) )
 {
@@ -370,23 +391,17 @@ int do_round(char *Solver, char *InFileName, double Base, double *UpperBound, do
     double   ttime1,ttime2,d=0.0;
     struct tm   *newtime;
     time_t      aclock;
-    FILE        *file,*outputfile;
-    outputfile=NULL; // PWOF: intialisation
+    FILE        *file;
 
     base     = (int)Base;
     auditing = Auditing;
 
     if( LogFile ){
-        outputfile = freopen( LogFile, "w", stdout );
-        if( outputfile == NULL ){
+        CRP_output_file = fopen( LogFile, "w" );
+        if( CRP_output_file == NULL ){
             *ErrorCode = NOOUTPUTFILE;
 	    return 1;
 	}
-        outputfile = freopen( LogFile, "a", stderr );
-        if( outputfile == NULL ){
-            *ErrorCode = NOOUTPUTFILE;
-            return 1;
-        }
     }
 
     time( &aclock );                 /* Get time in seconds */
@@ -407,7 +422,7 @@ int do_round(char *Solver, char *InFileName, double Base, double *UpperBound, do
 
     if( CRPopenSOLVER(Solver, LicenseFile) ){
         printf("Problems with the SOLVER license\n");
-	if( LogFile ) fclose( outputfile );
+	CRPclose_log();
         *ErrorCode = NOLICENSE;
 	return 1;
     }
@@ -416,6 +431,7 @@ int do_round(char *Solver, char *InFileName, double Base, double *UpperBound, do
     file = fopen(InFileName,"r");
     if( file==NULL ){
         printf("ERROR: it is not possible to open file %s\n",InFileName);
+        CRPclose_log();
         return(1);
     }
     if (fscanf(file,"%d\n",&dim) != 1) goto invalid_input;
@@ -473,7 +489,8 @@ int do_round(char *Solver, char *InFileName, double Base, double *UpperBound, do
     i = CRPloadprob(Solver,nsums,rhs,ncells,data,weight,status,lpl,upl,spl,lb,ub,names,ncard,list,val,base);
 	free_crp(ncells,rhs,ncard,list,val,data,weight,status,lpl,upl,spl,lb,ub,names);
     if(i){
-        printf(" ERROR: loading the CRP instance\n");
+	printf(" ERROR: loading the CRP instance\n");
+	CRPclose_log();
 	return(1);
     }
 
@@ -485,7 +502,10 @@ int do_round(char *Solver, char *InFileName, double Base, double *UpperBound, do
     t2 = clock();
     ttime1 = (float)(t2-t1)/CLOCKS_PER_SEC;
 
-    if(i<0) return 0;
+    if(i<0) {
+        CRPclose_log();
+        return 0;
+    }
 
     t3 = clock();
     i = CRPauditing(Solver,auditing);
@@ -495,7 +515,7 @@ int do_round(char *Solver, char *InFileName, double Base, double *UpperBound, do
         printf(" ERROR: auditing\n");
         CRPfreeprob(Solver);
         CRPcloseSOLVER(Solver);
-	if( LogFile ) fclose( outputfile );
+	CRPclose_log();
         *ErrorCode = NOAUDITING;
         return 1;
     }
@@ -507,7 +527,7 @@ int do_round(char *Solver, char *InFileName, double Base, double *UpperBound, do
         printf(" ERROR: printing solution\n");
         CRPfreeprob(Solver);
         CRPcloseSOLVER(Solver);
-	if( LogFile ) fclose( outputfile );
+	CRPclose_log();
         *ErrorCode = NOPRINTING;
 	return 1;
     }
@@ -516,7 +536,7 @@ int do_round(char *Solver, char *InFileName, double Base, double *UpperBound, do
     if(i){
         printf(" ERROR: unloading the CRP instance\n");
         CRPcloseSOLVER(Solver);
-	if( LogFile ) fclose( outputfile );
+	CRPclose_log();
         *ErrorCode = NOFREEPROBLEM;
         return 1;
     }
@@ -525,13 +545,13 @@ int do_round(char *Solver, char *InFileName, double Base, double *UpperBound, do
 
     if( CRPcloseSOLVER(Solver) )   {
         printf("Problems with the SOLVER license\n"); 
-	if( LogFile ) fclose( outputfile );
+	CRPclose_log();
         *ErrorCode = NOCLOSELICENSE;
         return 1;
     }   
     CRPFreeFileNames();
 
-    if( LogFile ) fclose( outputfile );
+    CRPclose_log();
 
     return(0);
 
@@ -539,7 +559,7 @@ invalid_input:
     if (file) fclose(file);
     CRPcloseSOLVER(Solver);
     CRPFreeFileNames();
-    if (outputfile) fclose(outputfile);
+    CRPclose_log();
     *ErrorCode = NOJJFORMAT;
     return(1);
 }
@@ -1708,4 +1728,3 @@ static int  load_crp4simple(FILE *file ,int *_ncells,int *_nsums,double **_rhs,i
     *_names  = names;
     return(0);
 }
-

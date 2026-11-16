@@ -26,6 +26,7 @@
 
 #include <highs/interfaces/highs_c_api.h>
 #include "crpmain.h"
+#include "crp_output.h"
 
 /* crpglob.h only declares these when __WRAPCRP_H is set; declare them here
    with C linkage (they are defined in WrapCRP.c, compiled as C). */

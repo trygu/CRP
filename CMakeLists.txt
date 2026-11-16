@@ -102,6 +102,12 @@ if(TAUARGUS_CRP_BUILD_TESTS)
     add_executable(crp_maxsize_tests tests/maxsize_test.cpp)
     target_link_libraries(crp_maxsize_tests PRIVATE CRP)
     add_test(NAME maxsize COMMAND crp_maxsize_tests)
+    add_executable(crp_output_log_tests tests/output_log_test.cpp)
+    target_link_libraries(crp_output_log_tests PRIVATE CRP)
+    target_include_directories(crp_output_log_tests PRIVATE src)
+    add_test(NAME output_log COMMAND crp_output_log_tests
+             "${CMAKE_CURRENT_BINARY_DIR}/crp-output-log.txt"
+             "${CMAKE_CURRENT_BINARY_DIR}/crp-missing-input.txt")
 endif()
 
 # Installation
